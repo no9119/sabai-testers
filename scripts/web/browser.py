@@ -100,6 +100,9 @@ class Browser:
             blocked = lambda url: host_blocked(url, self.hosts)  # noqa: E731
             self.context.route(blocked, self._block)
             self.context.route_web_socket(blocked, lambda ws: ws.close())
+        # Paths no tester may reach on the site itself (a live shop's booking route): they fail like a network error.
+        for path in env.get("BLOCK_PATHS", "").split():
+            self.context.route(f"**{path}*", self._block_path)
         self._watch(self.context.new_page(), opened=False)
         self.context.on("page", self._watch)  # after the first page: only tabs the site opens
         try:
@@ -129,6 +132,10 @@ class Browser:
         if route.request.is_navigation_request():
             self.note(f"link to a blocked host, not loaded: {route.request.url}")
             self.blocked_link = True  # a new tab opened only for it stays empty (close_empty_tabs)
+        route.abort("blockedbyclient")
+
+    def _block_path(self, route):
+        self.note(f"blocked for this test run (expected, not a bug): {route.request.method} {route.request.url}")
         route.abort("blockedbyclient")
 
     def close_empty_tabs(self):
